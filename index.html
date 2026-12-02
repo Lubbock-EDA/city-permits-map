@@ -291,6 +291,13 @@
       })
     ]);
 
+    // STREETS map: a full street map wiht neighborhoods and highways (good for presentations)
+    const streetsMap = L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri', maxZoom: 19
+    })
+  ]); 
+
     roadMap.addTo(map);   // the map starts on Road
 
     // ---------------------------------------------------------------
@@ -368,6 +375,7 @@
     // checkboxes for the outline layers (second list). Overlays start off.
     L.control.layers({
       'Road':      roadMap,
+      'Street':    streetsMap, 
       'Satellite': satelliteMap
     }, {
       'Zoning':                 zoningLayer,
@@ -377,8 +385,8 @@
 
     // One color per sector. Change these hex codes anytime.
     const COLORS = {
-      Residential: '#efb334',   // Visit Lubbock gold
-      Commercial:  '#7b3fbf'    // violet
+      Residential: '#7b3fbf',   // violet: strong on light backgrounds
+      Commercial:  '#d6248f'    // gold: commercial parcels are big, so they will still read
     };
 
     // MAP KEY (bottom-left). It has to come AFTER the COLORS block,
@@ -630,8 +638,8 @@
 
       parcelLayer = L.geoJSON(shapes, {
         style: feature => ({
-          color: '#ffffff',                                 // thin white outline: pops on satellite
-          weight: 0.5,
+          color: COLORS[feature.properties.sector],         // outline matches the fill: tiny lots read as solid blocks
+          weight: 1.5,
           fillColor: COLORS[feature.properties.sector],     // look up the color
           fillOpacity: 0.85
         }),
