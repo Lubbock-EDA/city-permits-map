@@ -41,14 +41,14 @@
     /* Each filter's name sits above its dropdown */
     .filterItem > label { display: block; font-weight: bold; margin-bottom: 3px; }
     .filterItem select,
-    #categoryButton {
+    .dropButton {
       min-width: 150px;
       padding: 4px 6px;
       font-size: 13px;
     }
 
-    /* The Category button looks like the dropdowns next to it */
-    #categoryButton {
+    /* The Year and Category buttons look like the Permit Type dropdown */
+    .dropButton {
       background: white;
       color: #243746;
       border: 1px solid #767676;
@@ -56,9 +56,10 @@
       text-align: left;
       cursor: pointer;
     }
-    /* The checklist hangs below the Category button, hidden until clicked */
-    #categoryItem { position: relative; }   /* the checklist positions itself from here */
-    #categoryBox {
+    /* A checklist hangs below its button, hidden until clicked.
+       "drop" classes are shared by Year and Category, so both look and act the same. */
+    .dropItem { position: relative; }   /* the checklist positions itself from here */
+    .dropBox {
       display: none;
       position: absolute;
       top: 100%;                 /* just below the button */
@@ -73,7 +74,8 @@
       padding: 4px 8px;
       box-shadow: 0 2px 8px rgba(0,0,0,0.2);
     }
-    #categoryItem.open #categoryBox { display: block; }   /* "open" = show the checklist */
+    .dropItem.open .dropBox { display: block; }   /* "open" = show the checklist */
+    #yearBox { width: 160px; }                  /* years are short, so a narrower list */
 
     /* Count + date, pushed to the right end of the bar */
     #status { margin-left: auto; text-align: right; }
@@ -100,23 +102,23 @@
       #filtersToggle { display: block; }                    /* show the button */
       #filtersBody { display: none; flex-direction: column; align-items: stretch; }
       #filters.open #filtersBody { display: flex; }         /* ...until the panel is "open" */
-      .filterItem select, #categoryButton { width: 100%; }
-      #categoryBox { position: static; width: auto; max-height: 40vh; }   /* opens in place, not as a pop-out */
+      .filterItem select, .dropButton { width: 100%; }
+      .dropBox, #yearBox { position: static; width: auto; max-height: 40vh; }   /* opens in place, not as a pop-out */
       #status { margin-left: 0; text-align: left; }
     }
 
     /* Each checkbox + its text on one line */
-    #categoryBox label {
+    .dropBox label {
       display: flex;
       align-items: center;
       gap: 6px;
       margin: 3px 0;
       font-weight: normal;
     }
-    /* Group headings (New Construction, Renovation & Other) are bold */
-    #categoryBox label.groupName { font-weight: bold; margin-top: 6px; }
-    /* Categories are indented under their group */
-    #categoryBox label.item { padding-left: 16px; }
+    /* Headings (All years, New Construction, Renovation & Other) are bold */
+    .dropBox label.groupName { font-weight: bold; margin-top: 6px; }
+    /* Each year / category is indented under its heading */
+    .dropBox label.item { padding-left: 16px; }
 
     /* District name labels drawn on the map (no box, just bold text) */
     .districtLabel {
@@ -213,16 +215,18 @@
         <select id="typeSelect"></select>
       </div>
 
-      <div class="filterItem">
-        <label for="yearSelect">Year Issued</label>
-        <select id="yearSelect"></select>
+      <!-- Year: a button that drops a checklist open (pick one year or several) -->
+      <div class="filterItem dropItem" id="yearItem">
+        <label>Year Issued</label>
+        <button id="yearButton" class="dropButton" type="button">Loading&hellip; &#9662;</button>
+        <div id="yearBox" class="dropBox"></div>   <!-- JavaScript fills this with checkboxes -->
       </div>
 
       <!-- Category: a button that drops the checklist open -->
-      <div class="filterItem" id="categoryItem">
+      <div class="filterItem dropItem" id="categoryItem">
         <label>Category</label>
-        <button id="categoryButton" type="button">All categories &#9662;</button>
-        <div id="categoryBox"></div>   <!-- JavaScript fills this with checkboxes -->
+        <button id="categoryButton" class="dropButton" type="button">All categories &#9662;</button>
+        <div id="categoryBox" class="dropBox"></div>   <!-- JavaScript fills this with checkboxes -->
       </div>
     </div>   <!-- end of filtersBody -->
 
@@ -250,14 +254,21 @@
       document.getElementById('filters').classList.toggle('open');
     });
 
-    // The Category button opens and closes its checklist the same way
-    const categoryItem = document.getElementById('categoryItem');
-    document.getElementById('categoryButton').addEventListener('click', () => {
-      categoryItem.classList.toggle('open');
+    // The Year and Category buttons open and close their checklists.
+    // Both work the same way, so one loop sets up both of them.
+    const dropItems = document.querySelectorAll('.dropItem');
+    dropItems.forEach(item => {
+      item.querySelector('.dropButton').addEventListener('click', () => {
+        // Close the OTHER checklist first, so only one is open at a time
+        dropItems.forEach(other => { if (other !== item) other.classList.remove('open'); });
+        item.classList.toggle('open');
+      });
     });
-    // Clicking anywhere OUTSIDE the Category area closes the checklist
+    // Clicking anywhere OUTSIDE a checklist closes it
     document.addEventListener('click', e => {
-      if (!categoryItem.contains(e.target)) categoryItem.classList.remove('open');
+      dropItems.forEach(item => {
+        if (!item.contains(e.target)) item.classList.remove('open');
+      });
     });
 
     // ROAD map: the gray map + its street labels, bundled into one group
@@ -397,12 +408,13 @@
     // The categories currently ticked. A Set is a list that can't hold
     // duplicates, with quick .add(), .delete() and .has() commands.
     const checkedCategories = new Set();
+    const checkedYears      = new Set();   // same idea, for the Year checklist
 
-    // Does a permit match the Type and Year dropdowns? Used in two places,
-    // so it's written once here.
-    function matchesTypeYear(p, type, year) {
+    // Does a permit match the Type dropdown and a ticked year? Used in two
+    // places, so it's written once here.
+    function matchesTypeYear(p, type) {
       return (type === 'All' || p.sector === type)
-          && (year === 'All' || String(p.year) === year);
+          && checkedYears.has(p.year);
     }
 
     // Load the permits, fill the dropdowns, then draw the map
@@ -441,21 +453,63 @@
       addOption(typeSelect, 'All', 'All types');
       unique('sector').forEach(s => addOption(typeSelect, s));
 
-      const yearSelect = document.getElementById('yearSelect');
-      addOption(yearSelect, 'All', 'All years');
-      unique('year').reverse().forEach(y => addOption(yearSelect, y));   // newest year first
+      // ---- Year checklist, newest year first ----
+      const years   = unique('year').reverse();
+      const yearBox = document.getElementById('yearBox');
+      checkedYears.add(years[0]);   // start with ONLY the newest year ticked
 
-      // Start on the most recent year. options[0] is "All years",
-      // so options[1] is the newest year in the data.
-      yearSelect.value = yearSelect.options[1].value;
+      // "All years" at the top ticks or unticks every year at once
+      const allRow = document.createElement('label');
+      allRow.className = 'groupName';
+      const allBox = document.createElement('input');
+      allBox.type = 'checkbox';
+      allRow.append(allBox, 'All years');
+      yearBox.appendChild(allRow);
+
+      // One checkbox per year
+      const yearBoxes = years.map(y => {
+        const row = document.createElement('label');
+        row.className = 'item';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = checkedYears.has(y);
+        cb.addEventListener('change', () => {
+          if (cb.checked) checkedYears.add(y);
+          else            checkedYears.delete(y);
+          updateAllYears();
+          fillCategories();   // category counts depend on which years are ticked
+          drawMap();
+        });
+        row.append(cb, String(y));
+        yearBox.appendChild(row);
+        return cb;
+      });
+
+      // "All years" box shows: ticked (all), empty (none), or a dash (some)
+      function updateAllYears() {
+        const ticked = yearBoxes.filter(b => b.checked).length;
+        allBox.checked       = ticked === yearBoxes.length;
+        allBox.indeterminate = ticked > 0 && ticked < yearBoxes.length;
+      }
+
+      allBox.addEventListener('change', () => {
+        years.forEach((y, i) => {
+          yearBoxes[i].checked = allBox.checked;
+          if (allBox.checked) checkedYears.add(y);
+          else                checkedYears.delete(y);
+        });
+        updateAllYears();
+        fillCategories();
+        drawMap();
+      });
+      updateAllYears();
 
       // Start with every category ticked
       unique('category').forEach(c => checkedCategories.add(c));
       fillCategories();
 
-      // When Type or Year changes: rebuild the category list to fit, then redraw
-      [typeSelect, yearSelect].forEach(sel =>
-        sel.addEventListener('change', () => { fillCategories(); drawMap(); }));
+      // When Type changes: rebuild the category list to fit, then redraw
+      typeSelect.addEventListener('change', () => { fillCategories(); drawMap(); });
     }
 
     // ---------------------------------------------------------------
@@ -466,7 +520,6 @@
     // ---------------------------------------------------------------
     function fillCategories() {
       const type = document.getElementById('typeSelect').value;
-      const year = document.getElementById('yearSelect').value;
 
       // Count permits per category among the ones matching Type + Year,
       // and note which group each category belongs to
@@ -474,7 +527,7 @@
       const groupOf = {};
       allPermits.forEach(f => {
         const p = f.properties;
-        if (!matchesTypeYear(p, type, year)) return;   // skip non-matches
+        if (!matchesTypeYear(p, type)) return;   // skip non-matches
         counts[p.category]  = (counts[p.category] || 0) + 1;
         groupOf[p.category] = p.group;
       });
@@ -543,13 +596,13 @@
     // every dropdown change.
     // ---------------------------------------------------------------
     function drawMap() {
-      // 1. Read what's picked in each dropdown
-      const type     = document.getElementById('typeSelect').value;
-      const year     = document.getElementById('yearSelect').value;
+      // 1. Read what's picked in the Type dropdown (years and categories
+      //    are already in checkedYears and checkedCategories)
+      const type = document.getElementById('typeSelect').value;
 
       // 2. Keep only the permits that match the Type, the Year, AND a ticked category
       const matches = allPermits.filter(f =>
-        matchesTypeYear(f.properties, type, year) &&
+        matchesTypeYear(f.properties, type) &&
         checkedCategories.has(f.properties.category));
 
       // 3. Group the matching permits by parcel (R#)
@@ -630,10 +683,19 @@
          : ticked === 0          ? 'None selected'
          : `${ticked} of ${boxes.length} categories`) + ' &#9662;';
 
-      // 7. Update the count
+      // 7. Year button text: "2026", "2024, 2025, 2026", "All years", or "5 years"
+      const picked     = [...checkedYears].sort();
+      const totalYears = document.querySelectorAll('#yearBox label.item').length;
+      document.getElementById('yearButton').innerHTML =
+        (picked.length === totalYears ? 'All years'
+         : picked.length === 0        ? 'None selected'
+         : picked.length <= 3         ? picked.join(', ')
+         : `${picked.length} years`) + ' &#9662;';
+
+      // 8. Update the count
       document.getElementById('countLabel').textContent = matches.length
         ? `${matches.length.toLocaleString()} permits on ${shapes.length.toLocaleString()} parcels`
-        : 'No permits match. Tick at least one category.';
+        : 'No permits match. Tick at least one year and one category.';
     }
   </script>
 
