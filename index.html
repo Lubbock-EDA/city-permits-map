@@ -291,14 +291,16 @@
       })
     ]);
 
-    // STREETS map: a full street map wiht neighborhoods and highways (good for presentations)
-    const streetsMap = L.layerGroup([
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri', maxZoom: 19
-    })
-  ]); 
+    // STREETS map: CARTO Voyager, a clean white street map (free key for non-profit use)
+    const CARTO_KEY = 'cb1_5k1p_1_e17ea703e505ef776c22af1a';
+    const streetsMap = L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`, {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      subdomains: 'abcd',
+      maxNativeZoom: 18,
+      maxZoom: 20
+    });
 
-    roadMap.addTo(map);   // the map starts on Road
+    streetsMap.addTo(map);   // the map starts on Streets
 
     // ---------------------------------------------------------------
     // DISTRICT OUTLINES — turned on and off with the Layers box
